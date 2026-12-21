@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #F3F4F6;
+      color: #111827;
+    }
+  </style>
+  <title>Meus Orientandos — Estágio Supervisionado FACSI</title>
+</head>
+<body class="min-h-screen flex flex-col justify-between bg-gray-100">
+
+  <header id="app-header" class="bg-white border-b border-gray-200"></header>
+
+  <main class="flex-1 max-w-6xl w-full mx-auto px-6 py-8 space-y-6">
+
+    <!-- Título + formulário de vínculo -->
+    <section class="bg-white rounded-lg border border-gray-200 p-6 flex flex-col lg:flex-row lg:items-end lg:justify-between gap-6">
+      <div class="space-y-2">
+        <h1 class="text-xl font-bold text-gray-900">Meus Orientandos</h1>
+        <div class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-500">
+          <span class="whitespace-nowrap">Meta obrigatória: <strong class="text-gray-700">170 horas</strong></span>
+          <span class="whitespace-nowrap">Apólice institucional: <strong class="text-gray-700">Seguros SURA nº 105</strong></span>
+        </div>
+      </div>
+
+      <form onsubmit="vincularAluno(event)" class="flex flex-col sm:flex-row sm:items-end gap-3">
+        <div class="flex-1 sm:w-48">
+          <label for="nova-matricula" class="block text-xs font-semibold text-gray-700 mb-1.5">Matrícula do aluno</label>
+          <input id="nova-matricula" type="text" required placeholder="Ex: 2022003"
+            class="w-full h-10 px-3 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-700/20 focus:border-emerald-700" />
+        </div>
+        <div class="flex-1 sm:w-56">
+          <label for="nova-empresa" class="block text-xs font-semibold text-gray-700 mb-1.5">Empresa concedente</label>
+          <input id="nova-empresa" type="text" required placeholder="Ex: Vale S.A."
+            class="w-full h-10 px-3 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-700/20 focus:border-emerald-700" />
+        </div>
+        <button type="submit"
+          class="h-10 px-5 rounded-md bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-semibold whitespace-nowrap">
+          + Vincular orientando
+        </button>
+      </form>
+    </section>
+
+    <!-- Tabela de orientandos -->
+    <section class="bg-white rounded-lg border border-gray-200 overflow-hidden">
+      <div class="overflow-x-auto">
+        <table class="w-full min-w-[880px] text-left border-collapse">
+          <thead>
+            <tr class="bg-gray-50 border-b border-gray-200 text-xs font-semibold uppercase tracking-wide text-gray-500">
+              <th class="py-3 px-6 w-[26%]">Discente</th>
+              <th class="py-3 px-6 w-[22%]">Concedente</th>
+              <th class="py-3 px-6 w-[22%]">Checklist (4 anexos)</th>
+              <th class="py-3 px-6 w-[18%]">Horas (meta 170h)</th>
+              <th class="py-3 px-6 text-right">Ação</th>
+            </tr>
+          </thead>
+          <tbody id="tabela-orientandos" class="divide-y divide-gray-100 text-sm"></tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <footer id="app-footer" class="bg-white border-t border-gray-200"></footer>
+
+  <script src="common.js"></script>
+  <script>
+    const session = exigirSessao('professor');
+
+    renderHeader('Professor Orientador');
+    renderFooter();
+    renderTabela();
+
+    function celulaDiscente(est) {
+      return `
+        <td class="py-5 px-6 align-middle">
+          <p class="font-semibold text-gray-900">${escapeHtml(est.alunoNome)}</p>
+          <p class="text-xs text-gray-500 mt-0.5 whitespace-nowrap">Mat. ${escapeHtml(est.alunoMatricula)} • ${escapeHtml(est.modalidade)}</p>
+        </td>
+      `;
+    }
+
+    function celulaHoras(est, ativo) {
+      const horas = resumoHoras(est);
+      return `
+        <td class="py-5 px-6 align-middle">
+          <div class="flex items-baseline justify-between gap-2 text-xs mb-1.5">
+            <span class="font-semibold ${ativo ? 'text-gray-800' : 'text-gray-400'} whitespace-nowrap">${est.horasCumpridas}h / ${est.horasMeta}h</span>
+            <span class="${ativo ? horas.cor : 'text-gray-400'} whitespace-nowrap">${horas.texto}</span>
+          </div>
+          <div class="w-full bg-gray-200 h-1.5 rounded-full">
+            <div class="bg-emerald-600 h-1.5 rounded-full" style="width: ${horas.pct}%"></div>
+          </div>
+        </td>
+      `;
+    }
+
+    async function renderTabela() {
+      const db = await getDB();
+      const lista = db.estagios.filter(e => e.profMatricula === session.matricula);
+      const tbody = document.getElementById('tabela-orientandos');
+
+      if (lista.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" class="py-10 px-6 text-center text-sm text-gray-500">Nenhum orientando vinculado ainda.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = lista.map(est => {
+        const concluidos = est.documentos.filter(d => d.profAssinou).length;
+        const pendentesAssinatura = est.documentos.filter(d => d.alunoAssinou && d.empresaAssinou && !d.profAssinou).length;
+
+        if (est.statusVinculo === 'pendente') {
+          return `
+            <tr class="bg-gray-50/60">
+              ${celulaDiscente(est)}
+              <td class="py-5 px-6 align-middle text-sm text-gray-700">${escapeHtml(est.empresa)}</td>
+              <td class="py-5 px-6 align-middle">
+                <span class="inline-block px-2.5 py-1 rounded-md bg-amber-100 text-amber-800 text-xs font-medium whitespace-nowrap">Aguardando aceite do aluno</span>
+              </td>
+              ${celulaHoras(est, false)}
+              <td class="py-5 px-6 align-middle text-right">
+                <span class="inline-block px-3 py-2 rounded-md border border-gray-200 text-xs font-medium text-gray-400 whitespace-nowrap">Convite enviado</span>
+              </td>
+            </tr>
+          `;
+        }
+
+        return `
+          <tr class="hover:bg-gray-50">
+            ${celulaDiscente(est)}
+            <td class="py-5 px-6 align-middle text-sm text-gray-700">${escapeHtml(est.empresa)}</td>
+            <td class="py-5 px-6 align-middle text-xs">
+              <p class="font-semibold text-gray-800 whitespace-nowrap">${concluidos}/4 documentos aprovados</p>
+              ${pendentesAssinatura > 0
+                ? `<span class="inline-block mt-1.5 px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 font-medium whitespace-nowrap">${pendentesAssinatura} aguardando sua assinatura</span>`
+                : `<p class="mt-1 text-gray-500">${concluidos === 4 ? 'Checklist concluído' : 'Em andamento'}</p>`}
+            </td>
+            ${celulaHoras(est, true)}
+            <td class="py-5 px-6 align-middle text-right">
+              <a href="professor-revisao.html?id=${encodeURIComponent(est.id)}"
+                class="inline-block px-4 py-2 rounded-md bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold whitespace-nowrap">
+                Revisar checklist
+              </a>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    async function vincularAluno(e) {
+      e.preventDefault();
+      const alunoMatricula = document.getElementById('nova-matricula').value.trim();
+      const empresa = document.getElementById('nova-empresa').value.trim();
+
+      await executar(async () => {
+        const est = await api('/api/estagios', { json: { alunoMatricula, empresa } });
+        document.getElementById('nova-matricula').value = '';
+        document.getElementById('nova-empresa').value = '';
+        await renderTabela();
+        alert('Convite enviado! Entre com a matrícula ' + est.alunoMatricula + ' para aceitar o vínculo.');
+      });
+    }
+  </script>
+</body>
+</html>

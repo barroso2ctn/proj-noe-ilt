@@ -1,0 +1,17 @@
+# Sobe o sistema inteiro: docker compose up --build
+# Abre em http://localhost:3333 (troque a porta com PORT=4000 docker compose up)
+services:
+  app:
+    build: .
+    image: estagio-facsi
+    container_name: estagio-facsi
+    restart: unless-stopped
+    ports:
+      # Só 127.0.0.1: o login ainda não pede senha, então a porta não é aberta para a rede
+      - "127.0.0.1:${PORT:-3333}:3333"
+    volumes:
+      # banco de dados e arquivos enviados sobrevivem a "docker compose down"
+      - dados:/dados
+
+volumes:
+  dados:
